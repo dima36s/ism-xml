@@ -521,7 +521,7 @@
     const cv = window.ISM.convert;
     const list = W.docs.filter((e) => REMARK_KINDS.has(e.kind) && e.xml && (force || cv.rulesVersion(e.xml) < cv.RULES));
     if (!list.length) { if (force) toast('Новых требований не найдено: разметка всех документов актуальна', 5000); return null; }
-    const st = { done: 0, total: list.length, added: 0, docs: 0, failed: 0 };
+    const st = { done: 0, total: list.length, added: 0, removed: 0, docs: 0, failed: 0 };
     W.remarking = st;
     const today = ymd();
     let seq = tempStart(today);
@@ -538,7 +538,7 @@
           if (S.key === e.key) S.m = null;
           await persist(e);
         }
-        if (res.added) { st.added += res.added; st.docs++; }
+        if (res.added || res.removed) { st.added += res.added; st.removed += res.removed || 0; st.docs++; }
       } catch (err) { st.failed++; console.warn('Разметка не обновилась:', e.name, err); }
       st.done++;
       show();
@@ -550,8 +550,8 @@
     if (S.key && entry(S.key)) S.m = modelOf(entry(S.key));
     bump();
     rerender();
-    toast(st.added
-      ? `Разметка обновлена: в ${pl(st.docs, 'документе', 'документах', 'документах')} добавлено ${pl(st.added, 'требование', 'требования', 'требований')}${W.cloud ? ', они попадают в общий реестр' : ''}.${st.failed ? ` Не обработано: ${st.failed}.` : ''}`
+    toast(st.added || st.removed
+      ? `Разметка обновлена: в ${pl(st.docs, 'документе', 'документах', 'документах')} ${st.added ? `добавлено ${pl(st.added, 'требование', 'требования', 'требований')}${W.cloud ? ' (они попадают в общий реестр)' : ''}` : ''}${st.added && st.removed ? ', ' : ''}${st.removed ? `удалено ${pl(st.removed, 'автоматическая карточка', 'автоматические карточки', 'автоматических карточек')}, которые не являются требованиями` : ''}.${st.failed ? ` Не обработано: ${st.failed}.` : ''}`
       : `Разметка проверена: новых требований не найдено.${st.failed ? ` Не обработано: ${st.failed}.` : ''}`, 9000);
     return st;
   }
@@ -672,7 +672,8 @@
     if (c.label) return `п. ${c.parent ? c.parent.number : ''} ${c.label}`.replace(/\s+/g, ' ');
     if (c.number) return /^\d/.test(c.number) ? `п. ${c.number}` : c.number;
     if (c.section && c.section.skind === 'appendix') return c.section.number;
-    return `раздел ${c.section ? c.section.number : ''}, вводный абзац`;
+    const sec = c.section;
+    return sec && sec.number ? `раздел ${sec.number}, вводный абзац` : `вводный абзац раздела${sec && sec.title ? ` «${sec.title}»` : ''}`;
   }
   const reqCite = (r) => (r.number ? (/^\d/.test(r.number) ? `п. ${r.number}` : r.number) : cite(r.clause));
   const nameOf = (id, m = M()) => { const o = m && m.byId.get(id); return o ? o.name || o.identifier || id : id; };

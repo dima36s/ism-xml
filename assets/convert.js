@@ -11,7 +11,7 @@
   const NS = 'urn:protech:ism:regulation:1.0';
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
   // версия модулей приложения: меняется при выпуске, чтобы браузер не взял из кэша старый модуль вместе с новым convert.js
-  const BUILD = '20261023b';
+  const BUILD = '20261201a';
   const VENDOR = {
     jszip: 'assets/vendor/jszip.min.js',
     exceljs: 'assets/vendor/exceljs.min.js',
@@ -55,16 +55,25 @@
   const E = '(?![а-яёa-z])';
   const RX = {
     shallNot: new RegExp(`${B}(не\\s+допуска(?:ется|ются)|недопустим[а-яё]*|запрещ(?:ается|аются|ено|ена|ены)|не\\s+долж(?:ен|на|но|ны)|не\\s+следует|не\\s+разреша(?:ется|ются)|нельзя|не\\s+(?:может|могут)\\s+(?:быть|превышать|составлять|использоваться|применяться|передаваться))${E}`, 'iu'),
-    should: new RegExp(`${B}(рекоменду(?:ется|ются)|желательно|целесообразно)${E}`, 'iu'),
+    should: new RegExp(`${B}(рекоменду(?:ется|ются)|желательно|целесообразно|отда(?:е|ё)тся\\s+предпочтение|предпочтительн(?:о|ее))${E}`, 'iu'),
     shall: new RegExp(`${B}(долж(?:ен|на|но|ны)|следует|необходимо|обязан[аоы]?|обязательн(?:ы|а|о)\\s+для|в\\s+обязательном\\s+порядке|требу(?:ется|ются)|подлеж(?:ит|ат)|надлежит)${E}`, 'iu'),
-    may: new RegExp(`${B}(допуска(?:ется|ются)|разреша(?:ется|ются)|вправе|(?:имеет|имеют)\\s+право)${E}`, 'iu'),
+    // «допускается только по отсыпанному грунту» — ограничение, то есть обязанность, а не разрешение
+    only: new RegExp(`${B}(?:допуска(?:ется|ются)|разреша(?:ется|ются))\\s+только${E}`, 'iu'),
+    // «может быть оформлена отдельным документом», «могут быть добавлены специалистом» — разрешение
+    may: new RegExp(`${B}(допуска(?:ется|ются)|разреша(?:ется|ются)|вправе|(?:имеет|имеют)\\s+право|(?:может|могут)\\s+быть\\s+(?!связан|обусловлен|вызван)[а-яё]+(?:н|т)[аоы]?)${E}`, 'iu'),
+    // «согласование не требуется», «заполнение не обязательно» — освобождение от обязанности
+    exempt: new RegExp(`${B}(не\\s+требу(?:ется|ются)|не\\s*обязательн(?:о|а|ы)|не\\s+обязател[ен]|не\\s+необходимо)${E}`, 'iu'),
   };
+  // Слова в кавычках — названия и ответы («согласование не требуется»), а не модальность самого предложения
+  const unquote = (t) => String(t).replace(/«[^«»]{0,200}»|"[^"]{0,200}"|“[^“”]{0,200}”/g, '«…»');
   function modalityOf(text) {
-    const t = String(text);
+    const t = unquote(text);
     if (RX.shallNot.test(t)) return 'shall-not';
     if (RX.should.test(t)) return 'should';
-    if (RX.shall.test(t)) return 'shall';
-    if (RX.may.test(t)) return 'may';
+    if (RX.only.test(t)) return 'shall';
+    const rest = t.replace(new RegExp(RX.exempt.source, 'giu'), ' ');
+    if (RX.shall.test(rest)) return 'shall';
+    if (RX.may.test(rest) || RX.exempt.test(t)) return 'may';
     return null;
   }
 
@@ -79,9 +88,12 @@
     'извеща', 'визиру', 'исполня', 'возлага', 'закрепля', 'планиру', 'документиру', 'тестиру', 'внедря', 'доводя', 'утвержд', 'заключа', 'расторга',
     'продлева', 'приостанавлива', 'возобновля', 'фиксиру', 'вывешива', 'доставля', 'выдава', 'оплачива', 'начисля', 'списыва', 'инвентаризиру',
     'маркиру', 'упаковыва', 'транспортиру', 'обрабатыва', 'вырабатыва', 'присваива', 'согласу', 'координиру', 'куриру', 'инструктиру', 'обуча',
-    'возвраща', 'отклоня', 'одобря', 'созыва', 'избира', 'рассыла', 'собира', 'выявля', 'устраня', 'сверя', 'блокиру', 'уполномочива', 'контролир'];
+    'возвраща', 'отклоня', 'одобря', 'созыва', 'избира', 'рассыла', 'собира', 'выявля', 'устраня', 'сверя', 'блокиру', 'уполномочива', 'контролир',
+    // глаголы оформления из ГОСТ и СП: «чертежи выполняют…», «номера наносят…», «спецификации располагают…»
+    'включа', 'располага', 'изобража', 'проставля', 'вписыва', 'помеща', 'записыва', 'нумеру', 'прикладыва', 'прилага', 'выделя', 'подчеркива', 'сброшюровыва',
+    'изготовля', 'добавля', 'изуча', 'приступа', 'прорабатыва', 'реша'];
   const ACT_C = ['провод', 'вед', 'хран', 'готов', 'привод', 'внос', 'довод', 'доклад', 'вруч', 'осуществ', 'определ', 'представ', 'направ', 'устран', 'провер',
-    'утверд', 'созд', 'устанав', 'назнач', 'выдел', 'возлож', 'одобр', 'обеспеч', 'отмеч', 'выпуск', 'уничтож', 'плат', 'перевод', 'сообщ', 'вынос', 'нес'];
+    'утверд', 'созд', 'устанав', 'назнач', 'выдел', 'возлож', 'одобр', 'обеспеч', 'отмеч', 'выпуск', 'уничтож', 'плат', 'перевод', 'сообщ', 'вынос', 'нес', 'нанос'];
   const VERB_RX = new RegExp(`(?<![а-яё])(?:(?:${ACT_V.join('|')})(?:ет|ют|ется|ются|ёт|ётся)|(?:${ACT_C.join('|')})(?:ит|ят|ится|ятся|ет|ёт|ут|ется|ётся|утся))(?![а-яё])`, 'iu');
   const ROLE_RX = /(?<![а-яё])(подразделени|отдел(?:ы|а|ом)?(?![а-яё])|служб|департамент|дирекци|управлени[еяю](?=\s+[а-яё])|владел|руководител|менеджер|работник|сотрудник|специалист|исполнител|ответственн|заказчик|пользовател|администратор|аналитик|разработчик|комисси|директор|начальник|инициатор|автор|куратор|эксперт|оператор|участник|член|секретар|методолог|координатор|лиц[оа](?![а-яё])|комитет|подрядчик|поставщик|работодател|персонал|инженер|технолог|бухгалтер|юрист|архитектор|тестировщик|контрол[её]р|аудитор|представител|заместител|председател|правлени|совет(?![а-яё])|собственник)/iu;
   const NOT_ROLE_ABBR = new Set(['ФМ', 'ИС', 'АС', 'ПО', 'БД', 'ЛНА', 'ИСМ', 'НСИ', 'ТЗ', 'РФ', 'ГОСТ', 'СНИП', 'ТУ', 'ОТ', 'ПБ', 'СМК', 'ERP', 'BPMN', 'DFD', 'BI', 'API', 'XML', 'PDF', 'ИТ', 'IT', 'КПЭ', 'KPI', 'ОРД', 'ДИ', 'СТО']);
@@ -98,26 +110,47 @@
   const NORM_TITLE = /требовани|правил|принцип|порядок|обязанност|ответственност|полномочи|запрет|ограничени|услови[яй] (?:выполнени|проведени|применени)/iu;
   const NO_IMPLICIT = /термин|сокращени|определени|обозначени|область применения|назначение документа|нормативн\S* ссылк|ссылки|библиограф|истори\S* изменени|регистраци\S* изменени|лист (?:согласования|ознакомления)|приложени\S* \S+\s*$/iu;
 
+  // Подлежащее-местоимение или обобщение: «Эти мероприятия…», «Многие проектировщики выполняют…» — описание, а не норма
+  const VAGUE_SUBJ = /(?<![а-яё])(эт[иоа]|этот|так(?:ие|ой|ая|ое)|он[иа]?|оно|многие|некоторые|большинство|обычно|часто|иногда)(?![а-яё])/iu;
+  const DEADLINE = /(?<![а-яё])не\s+позднее(?![а-яё])|(?<![а-яё])срок[а-яё]*\s(?:[^.;]{0,80}?\s)?составля(?:ет|ют)(?![а-яё])/iu;
+  // Роль + «может» + инфинитив: «специалист ТДО может самостоятельно распределить письмо»
+  const ROLE_MAY = /(?<![а-яё])(?:может|могут)\s+(?:[а-яё]+о\s+)?(?!(?:быть|являться|стать|оказаться|привести|повлиять|представлять\s+собой|включать|содержать)(?![а-яё]))[а-яё]+(?:ть|ться|ти)(?![а-яё])(?!\s+собой)/iu;
   // Модальность предложения без «должен»: {mod, why} или null. norm — пункт в разделе с требованиями или правилами.
   function implicitOf(s, inNorm) {
-    const t = String(s).trim();
+    let t = unquote(String(s).trim());
     if (t.length < 12 || /\?$/.test(t)) return null;
+    // «Если …, то …», «В случае …, …» — глагол условия не делает предложение требованием; разбирается главная часть
+    const cond = t.match(/^(?:если|когда|в\s+случае,?\s+(?:если|когда)|при\s+условии,?\s+что)\s[^,]*,\s*(?:то\s+)?(.*)$/iu);
+    if (cond) t = cond[1];
+    if (t.length < 12) return null;
     if (ATTENTION.test(t)) return 'should';
     if (RESP.test(t)) return 'shall';
+    if (DEADLINE.test(t)) return 'shall';
     const def = DEFINITION.test(t);
+    const rm = ROLE_MAY.exec(t);
+    if (rm && !def) {
+      const subj = t.slice(0, rm.index).split(/[:;]/).pop();
+      if (ROLE_RX.test(subj) || roleAbbr(subj)) return 'may';
+    }
     const v = VERB_RX.exec(t);
     if (v && !def) {
       const subj = t.slice(0, v.index).split(/[:;]/).pop(); // подлежащее — после последнего двоеточия
       const passive = /ся$/i.test(v[0]);
       const words = subj.split(/\s+/).filter(Boolean).length;
       if (!/(?<![а-яё])(котор|чтобы|что(?![а-яё]))/iu.test(subj) && words <= 14 && !DOC_SELF.test(subj.replace(/^[,\s]+/, ''))) {
-        if (passive && !/(?<![а-яё])позволя/iu.test(t)) return 'shall';
-        if (!passive && (ROLE_RX.test(subj) || roleAbbr(subj))) return 'shall';
+        const usually = /(?<![а-яё])как\s+правило(?![а-яё])/iu.test(t);
+        if (passive && !/(?<![а-яё])позволя/iu.test(t)) return usually ? 'should' : 'shall';
+        if (!passive && (ROLE_RX.test(subj) || roleAbbr(subj))) return usually ? 'should' : 'shall';
+        // Неопределённо-личная форма ГОСТ и СП: «Таблицу регистрации изменений выполняют по форме 10» —
+        // глагол во множественном числе без подлежащего-роли
+        if (!passive && /(?:ют|ят|ут|ат)$/i.test(v[0]) && !VAGUE_SUBJ.test(subj)) return usually ? 'should' : 'shall';
       }
     }
     if (!inNorm) return null;
     // «ФМ представляет собой описание, которое включает две составляющие» — в разделе требований это требование к составу
     if (def && !(COMPOSE.test(t) && !/^[^,:;]{1,80}?\s[–—-]\s/u.test(t))) return null;
+    // «Процедура направлена на …», «Настоящий документ разработан …» — назначение документа, а не требование
+    if (DOC_SELF.test(t) && !COMPOSE.test(t)) return null;
     if (COMPOSE.test(t) || IS_RX.test(t) || SHORT_PART.test(t)) return 'shall';
     return null;
   }
@@ -152,13 +185,53 @@
     return [s];
   }
 
+  /* ---------- Не требование ---------- */
+  // Обозначение документа ИСМ: A9.2.1.SOP.08, C2.4.1.MTH.01
+  const ISM_CODE_G = /(?<![A-Za-z0-9])[A-ZА-ЯЁ]\d+(?:\.\d+)*\.?[A-Z]{2,5}\.\d{2,3}(?![0-9])/g;
+  // Кандидат, который не может быть требованием: подпись-вводка, обрывок, пример, шаблонная фраза ГОСТ, мусор вёрстки PDF
+  function junkReq(statement, quote) {
+    const s = String(statement || ''), q = String(quote || s).trim();
+    // «Описание действия:», «Требования к ведению журналов:» — подпись без модальности;
+    // «Замечания необходимо группировать так:», «Работники готовят и отправляют следующие отчёты:» — требования
+    if (/:\s*$/.test(q) && ((!modalityOf(q) && !implicitOf(q.replace(/:\s*$/, '.'), false)) || q.split(/\s+/).length <= 3)) return 'вводная фраза';
+    if ((s.match(/[A-Za-zА-Яа-яЁё]{2,}/g) || []).length < 3) return 'обрывок';
+    if (/^[«"(]?(?:пример|например)(?![а-яё])/iu.test(s) || /^[«"(]?(?:пример|например)(?![а-яё])/iu.test(q)) return 'пример';
+    if (/при\s+пользовании\s+настоящим\s+(?:документом|стандартом|сводом\s+правил)/iu.test(s)) return 'шаблонная фраза';
+    // склейка надписей схемы: «электроСхемы», подряд обозначения документов с названиями («A9.2.1.SOP.08 Разработка…»)
+    // названия в кавычках («ПроТех Инжиниринг») не проверяются; короткие части («ПроТех») — тоже
+    if (/[а-яё]{4}[А-ЯЁ][а-яё]{3}/u.test(unquote(s))) return 'склейка слов';
+    const codes = s.match(ISM_CODE_G) || [];
+    if (codes.length >= 2 && new RegExp(`${ISM_CODE_G.source}\\s+(?:Разработк|Порядок|Форма)`, 'u').test(s)) return 'надписи схемы';
+    // две колонки PDF (русский и английский текст) слились в одну строку
+    // (английские слова от четырёх букв; расширения файлов «doc, xls, pdf» не в счёт)
+    if ((s.match(/(?<![A-Za-z])[a-z]{4,}(?![A-Za-z])/g) || []).length >= 5 && /[а-яё]{3}/i.test(s)) return 'смешение колонок';
+    return '';
+  }
+
   /* ---------- Требования одного пункта ---------- */
+  // Строки ячейки «Описание действия» — в абзацы и перечни: строки после «…:» без точки или со строчной буквы — пункты перечня
+  const DESC_HEAD = /^описание\s+(?:действи|работ|шаг|операци|этап|процедур)[а-яё]*\s*:?\s*$/iu;
+  function linesToBlocks(lines) {
+    const out = [];
+    let list = null;
+    lines.forEach((ln) => {
+      const bullet = /^[-–—•]\s*/.test(ln);
+      const text = ln.replace(/^[-–—•]\s*/, '');
+      const sentenceLike = /^[«"(]?[А-ЯЁA-Z]/.test(text) && /[.!?]$/.test(text) && text.split(/\s+/).length >= 4;
+      const prev = out[out.length - 1];
+      if (list && (bullet || !sentenceLike)) { list.items.push(text); return; }
+      if (!list && prev && prev.kind === 'p' && /:\s*$/.test(prev.text) && (bullet || !sentenceLike)) { list = { kind: 'list', items: [text] }; out.push(list); return; }
+      list = null;
+      out.push({ kind: 'p', text });
+    });
+    return out;
+  }
   // Общий движок для разбора файла и для обновления разметки сохранённого XML.
   // c: {text:[{kind:'p',text}|{kind:'list',items}|{kind:'table',rows}], subs:[{}], normCtx}; secTitle — заголовок ближайшего раздела.
   // Возвращает кандидатов {statement, quote, modality, basis, source}; подпунктам выставляет normCtx.
   function clauseCandidates(c, secTitle) {
     const out = [];
-    const add = (statement, quote, modality, basis, source) => out.push({ statement, quote, modality, basis, source });
+    const add = (statement, quote, modality, basis, source) => { if (!junkReq(statement, quote)) out.push({ statement, quote, modality, basis, source }); };
     const sec = { title: secTitle || '' };
     // Раздел с требованиями или правилами: там описательные формулировки и перечни — тоже требования
     const lead0 = c.text[0] && c.text[0].kind === 'p' ? c.text[0].text : '';
@@ -179,9 +252,13 @@
       const blk = c.text[i];
       if (blk.kind === 'p') {
         const next = c.text[i + 1];
-        const leadMod = modalityOf(blk.text);
-        const leadText = blk.text.replace(/:\s*$/, '');
-        if (next && next.kind === 'list' && headingLike(blk.text)) {
+        // Вводка перечня — только последнее предложение абзаца; предыдущие разбираются как обычные предложения
+        const ps = next && next.kind === 'list' && /:\s*$/.test(blk.text) ? sentences(blk.text) : [blk.text];
+        const lead = ps[ps.length - 1];
+        const leadMod = modalityOf(lead);
+        const leadText = lead.replace(/:\s*$/, '');
+        if (next && next.kind === 'list' && headingLike(lead)) {
+          ps.slice(0, -1).forEach((s) => sentence(s));
           const compose = COMPOSE.test(leadText);
           const normLead = inNorm || NORM_TITLE.test(leadText) || compose || !!leadMod;
           next.items.forEach((it) => {
@@ -208,10 +285,25 @@
       } else if (blk.kind === 'table') {
         const duty = quiet ? null : dutyTable(blk.rows);
         if (duty) {
+          const width = blk.rows[0].length;
           blk.rows.slice(1).forEach((r) => {
             const who = cellText(r[duty.who]);
             const when = duty.when >= 0 ? cellText(r[duty.when]) : '';
-            const lines = (r[duty.what] && r[duty.what].lines ? r[duty.what].lines : []).flatMap((ln) => ln.split(/;\s*/)).map(norm).map((x) => x.replace(/[;.,]\s*$/, '')).filter(Boolean);
+            const raw = (r[duty.what] && r[duty.what].lines ? r[duty.what].lines : []).map(norm).filter(Boolean);
+            // Объединённая строка «Описание действия: …» — связный текст: разбирается по предложениям, как абзацы пункта
+            const filled = r.filter((x) => cellText(x)).length;
+            if (raw.length && (DESC_HEAD.test(raw[0]) || (!who && filled === 1 && r.length < width && raw.length > 1))) {
+              const body = DESC_HEAD.test(raw[0]) ? raw.slice(1) : raw;
+              clauseCandidates({ text: linesToBlocks(body), subs: [], normCtx: false }, sec.title).forEach((x) => out.push(x));
+              return;
+            }
+            // Подписи «Результат:», «Вход:», «Выход:» и строки под ними — не действия исполнителя
+            let skip = false;
+            const kept = raw.filter((ln) => {
+              if (/:\s*$/.test(ln)) { skip = /^(?:результат|вход|выход|итог|документ|примечани|на\s+входе|на\s+выходе)/iu.test(ln); return false; }
+              return !skip;
+            });
+            const lines = kept.flatMap((ln) => ln.split(/;\s*/)).map(norm).map((x) => x.replace(/[;.,]\s*$/, '')).filter(Boolean);
             lines.forEach((ln) => {
               const m = modalityOf(ln);
               add(finish(`${who ? who + ': ' : ''}${who ? lowerFirst(ln) : ln}${when ? ` (срок: ${when})` : ''}`), ln, m || 'shall', m ? 'explicit' : 'implicit', 'derived');
@@ -515,7 +607,7 @@
       : opts.kind === 'vsdx' ? 'по схеме Visio: каждая страница — раздел с рисунком схемы, надписи дорожек и шагов внутри них собраны в таблицу «Участник — Действие», остальные надписи фигур — абзацами сверху вниз'
         : `по стилям и нумерации Word${opts.kind === 'doc' ? ' (формат Word 97–2003)' : ''}${meta.figureStats && (meta.figureStats.images + meta.figureStats.visio + meta.figureStats.visioPreview + meta.figureStats.shapes) ? `; рисунков и схем перенесено — ${meta.figureStats.images + meta.figureStats.visioPreview + meta.figureStats.shapes}, встроенных схем Visio отрисовано — ${meta.figureStats.visio}; надписи схем собраны в таблицу «Участник — Действие» и список надписей` : ''}`;
     root.c.push(el('editorialNotes', {}, [el('note', { id: uid('EN-AUTO'), type: 'interpretation' },
-      `Документ «${opts.fileName}» разобран автоматически ${how}. Выделено атомарных требований: ${report.requirements}, из них ${report.explicit} — по модальным словам («должен», «следует», «необходимо», «не допускается» и др.), ${report.implicit} — по описательным формулировкам: действия ролей в настоящем времени («ФЗ утверждает ФМ»), страдательный залог («ФМ согласовывается»), перечни под заголовками требований и правил, таблицы ответственности. У таких требований модальность выведена — проверьте их. Владельцы, критичность и критерии приёмки не заполнены.`),
+      `Документ «${opts.fileName}» разобран автоматически ${how}. Выделено атомарных требований: ${report.requirements}, из них ${report.explicit} — по модальным словам («должен», «следует», «необходимо», «не допускается» и др.), ${report.implicit} — по описательным формулировкам: действия ролей в настоящем времени («ФЗ утверждает ФМ»), страдательный залог («ФМ согласовывается»), неопределённо-личная форма ГОСТ («чертежи выполняют…»), «может быть…», сроки («не позднее…»), перечни под заголовками требований и правил, таблицы ответственности. У таких требований модальность выведена — проверьте их. Владельцы, критичность и критерии приёмки не заполнены.`),
       el('note', { id: uid(`EN-RULES-${RULES}`), type: 'interpretation' }, `Разметка выполнена правилами версии ${RULES}.`)]));
 
     if (!secs.length) report.warnings.push('Не найдено ни одного раздела или пункта.');
@@ -809,10 +901,12 @@
 
   /* ---------- Обновление разметки сохранённого документа ---------- */
   // Версия правил выделения требований: документы, размеченные прежней версией, дополняются при входе.
-  const RULES = 2;
+  // 3 — безличная форма ГОСТ, «может быть…», сроки, таблицы «Описание действия», фильтр мусора, двуязычные PDF
+  const RULES = 3;
   const rulesVersion = (xml) => { const m = String(xml || '').match(/id="EN-RULES-(\d+)"/); return m ? +m[1] : 1; };
   // Добавляет в XML требования, которые находят текущие правила, но которых ещё нет в пунктах.
-  // Существующие требования, карточки и правки не меняются. Возвращает {xml, added, tempNext}.
+  // Существующие требования, карточки и правки не меняются; удаляются только нетронутые автоматические карточки,
+  // которые не являются требованиями (junkReq). Возвращает {xml, added, removed, tempNext}.
   function remark(xml, opts = {}) {
     const dom = new DOMParser().parseFromString(xml, 'application/xml');
     if (dom.getElementsByTagName('parsererror')[0]) throw new Error('XML документа повреждён');
@@ -835,6 +929,22 @@
     const dateRu = new Date().toLocaleDateString('ru-RU');
     let tempNo = opts.tempStart || 1;
     let added = 0;
+    let removed = 0;
+    // Ссылки на требования внутри документа (связи, основания): такие карточки не удаляются
+    const refs = new Set();
+    Array.from(dom.getElementsByTagName('*')).forEach((e) => ['ref', 'from', 'to', 'target'].forEach((a) => { const v = e.getAttribute(a); if (v) refs.add(v); }));
+    const AUTO_REMARK = /^Карточка (?:создана автоматически|добавлена при обновлении разметки)/;
+    const CARD_OWN = new Set(['title', 'statement', 'quote', 'object', 'registry']);
+    // Карточка, созданная правилами и никем не тронутая: нет владельца, критичности, критерия, условий, статус — черновик
+    const untouchedAuto = (r) => {
+      const rg = k1(r, 'registry');
+      const rem = rg && k1(rg, 'remark');
+      if (!rem || !AUTO_REMARK.test(rem.textContent || '')) return false;
+      if (Array.from(r.children).some((x) => x.namespaceURI === NS && !CARD_OWN.has(x.localName))) return false;
+      if (r.getAttribute('criticality') || r.getAttribute('categoryStatus') === 'confirmed') return false;
+      if ((rg.getAttribute('status') || 'draft') !== 'draft' || rg.getAttribute('effective') || rg.getAttribute('evidence')) return false;
+      return !refs.has(r.getAttribute('id'));
+    };
     const key = (s) => norm(s).toLowerCase().replace(/ё/g, 'е').replace(/[^0-9a-zа-я]+/g, ' ').trim();
     const blocksOf = (cl) => {
       const tx = k1(cl, 'text');
@@ -843,7 +953,13 @@
         if (b.localName === 'p') return { kind: 'p', text: norm(b.textContent) };
         if (b.localName === 'list') return { kind: 'list', items: ks(b, 'item').map((i) => norm(i.textContent)).filter(Boolean) };
         if (b.localName === 'table') {
-          const rows = [...ks(b, 'head'), ...ks(b, 'row')].map((r) => ks(r, 'cell').map((c) => { const ps = ks(c, 'p'); return { lines: (ps.length ? ps.map((x) => norm(x.textContent)) : [norm(c.textContent)]).filter(Boolean) }; }));
+          // В ячейке — абзацы <p> и перечни <list>: каждая строка и каждый пункт перечня отдельно
+          const cellLines = (c) => {
+            const parts = Array.from(c.children).filter((x) => x.namespaceURI === NS && (x.localName === 'p' || x.localName === 'list'));
+            if (!parts.length) return [norm(c.textContent)];
+            return parts.flatMap((x) => (x.localName === 'list' ? ks(x, 'item').map((it) => norm(it.textContent)) : [norm(x.textContent)]));
+          };
+          const rows = [...ks(b, 'head'), ...ks(b, 'row')].map((r) => ks(r, 'cell').map((c) => ({ lines: cellLines(c).filter(Boolean) })));
           return rows.length ? { kind: 'table', rows } : null;
         }
         return null;
@@ -855,10 +971,21 @@
       const subsEl = ks(cl, 'clause');
       const c = { number, label, parentNumber, text: blocksOf(cl), subs: subsEl.map(() => ({})), normCtx };
       const cands = clauseCandidates(c, secTitle);
-      const have = ks(cl, 'requirement').map((r) => [key((k1(r, 'quote') || {}).textContent || ''), key((k1(r, 'statement') || {}).textContent || '')]);
+      // Мусор прежних версий правил («Описание действия:», «Статус En», склейки надписей схем) убирается,
+      // если карточку никто не правил; карточки с правками остаются как есть
+      ks(cl, 'requirement').forEach((r) => {
+        if (untouchedAuto(r) && junkReq((k1(r, 'statement') || {}).textContent || '', (k1(r, 'quote') || {}).textContent || '')) {
+          ids.delete(r.getAttribute('id'));
+          r.remove();
+          removed++;
+        }
+      });
+      // Уже размеченные требования сравниваются и по цитате, и по формулировке. Новые требования этого прохода —
+      // только по формулировке: из одной цитаты правила могут выделить несколько требований («…, а также …»)
+      const have = ks(cl, 'requirement').map((r) => [key((k1(r, 'quote') || {}).textContent || ''), key((k1(r, 'statement') || {}).textContent || ''), true]);
       const dup = (x) => {
         const q = key(x.quote), s = key(x.statement);
-        return have.some(([hq, hs]) => (q && hq && (hq === q || hq.includes(q) || q.includes(hq))) || (s && hs && (hs === s || hs.includes(s) || s.includes(hs))));
+        return have.some(([hq, hs, old]) => (old && q && hq && (hq === q || hq.includes(q) || q.includes(hq))) || (s && hs && (hs === s || hs.includes(s) || s.includes(hs))));
       };
       let nn = have.length;
       const before = subsEl[0] || null;
@@ -881,6 +1008,7 @@
         added++;
       });
       if (cl.getAttribute('type') === 'informative' && ks(cl, 'requirement').length) cl.setAttribute('type', 'normative');
+      else if (cl.getAttribute('type') === 'normative' && !ks(cl, 'requirement').length) cl.setAttribute('type', 'informative');
       subsEl.forEach((sc, i) => clause(sc, secTitle, secNumber, number, c.subs[i].normCtx));
     }
     function section(s) {
@@ -899,10 +1027,10 @@
     if (!notes) { notes = mk('editorialNotes'); root.appendChild(notes); }
     ks(notes, 'note').filter((n) => /^EN-RULES-/.test(n.getAttribute('id') || '')).forEach((n) => { ids.delete(n.getAttribute('id')); n.remove(); });
     notes.appendChild(mk('note', { id: uid(`EN-RULES-${RULES}`), type: 'interpretation' },
-      `Разметка проверена правилами версии ${RULES} (${dateRu}): ${added ? `добавлено требований — ${added}` : 'новых требований не найдено'}. Правила выделяют требования по модальным словам и по описательным обязанностям: действия ролей в настоящем времени, страдательный залог, перечни под заголовками требований и правил, таблицы ответственности. Модальность таких требований выведена — проверьте их.`));
+      `Разметка проверена правилами версии ${RULES} (${dateRu}): ${added ? `добавлено требований — ${added}` : 'новых требований не найдено'}${removed ? `; удалено карточек, созданных автоматически и не являющихся требованиями (вводные фразы, обрывки, надписи схем), — ${removed}` : ''}. Правила выделяют требования по модальным словам и по описательным обязанностям: действия ролей в настоящем времени, страдательный залог, перечни под заголовками требований и правил, таблицы ответственности. Модальность таких требований выведена — проверьте их.`));
     let out = new XMLSerializer().serializeToString(dom);
     if (!/^<\?xml/.test(out)) out = `<?xml version="1.0" encoding="UTF-8"?>\n${out}`;
-    return { xml: out, added, tempNext: tempNo };
+    return { xml: out, added, removed, tempNext: tempNo };
   }
 
   /* ---------- Visio ---------- */
@@ -933,6 +1061,7 @@
     try { await loadScript(VENDOR.pdffig); figs = window.ISM.pdfFigures; } catch { figs = null; }
     const pages = [];
     const regionsAll = [];
+    const pdfNotes = {};
     // первый проход: графика всех страниц — чтобы отбросить логотипы и штампы, повторяющиеся на страницах
     const pageEls = [];
     let skip = null;
@@ -962,19 +1091,64 @@
       const inReg = (it) => regs.some((r) => it.t[4] >= r.x0 - 2 && it.t[4] <= r.x1 + 2 && it.t[5] >= r.y0 - 2 && it.t[5] <= r.y1 + 2);
       const items = raw.filter((it) => !inReg(it)).map((it) => ({ s: it.s, x: it.t[4], y: it.t[5], h: Math.abs(it.t[3]) || it.h || 10, w: it.w }));
       items.sort((a, b) => (Math.abs(b.y - a.y) > 2 ? b.y - a.y : a.x - b.x));
-      const lines = [];
+      // Строки страницы; внутри строки — отрезки, разделённые широким пробелом (возможные колонки текста)
+      const rows = [];
       items.forEach((it) => {
-        const last = lines[lines.length - 1];
-        if (last && Math.abs(last.y - it.y) <= Math.max(2, it.h * 0.35)) {
-          const gap = it.x - (last.xEnd ?? last.x);
-          last.text += (gap > it.h * 0.18 && !/\s$/.test(last.text) && !/^\s/.test(it.s) ? ' ' : '') + it.s;
-          last.xEnd = it.x + (it.w || 0);
-          last.h = Math.max(last.h, it.h);
-        } else if (it.s.trim()) {
-          lines.push({ text: it.s, x: it.x, y: it.y, h: it.h, xEnd: it.x + (it.w || 0), page: i, H: vp.height });
-        }
+        const row = rows[rows.length - 1];
+        if (row && Math.abs(row.y - it.y) <= Math.max(2, it.h * 0.35)) row.items.push(it);
+        else if (it.s.trim()) rows.push({ y: it.y, items: [it] });
       });
-      lines.forEach((l) => { l.text = norm(l.text); });
+      const joinItems = (its) => {
+        const seg = { text: '', x: its[0].x, xEnd: its[0].x, h: 0 };
+        its.forEach((it, k) => {
+          const gap = it.x - seg.xEnd;
+          seg.text += (k && gap > it.h * 0.18 && !/\s$/.test(seg.text) && !/^\s/.test(it.s) ? ' ' : '') + it.s;
+          seg.xEnd = it.x + (it.w || 0);
+          seg.h = Math.max(seg.h, it.h);
+        });
+        return seg;
+      };
+      rows.forEach((r) => {
+        r.segs = [];
+        let cur = [];
+        r.items.forEach((it) => {
+          const last = cur[cur.length - 1];
+          if (last && it.s.trim() && it.x - (last.x + (last.w || 0)) > Math.max(it.h * 2.5, 18)) { r.segs.push(joinItems(cur)); cur = []; }
+          cur.push(it);
+        });
+        if (cur.length) r.segs.push(joinItems(cur));
+      });
+      // Двуязычная страница: русский текст слева, английский справа (часто без широкого промежутка между колонками).
+      // Граница — вертикальная полоса посередине страницы, которую почти не пересекает ни одна надпись.
+      // Тогда остаётся только русская колонка: требования выделяются из неё; прочие страницы читаются построчно, как раньше.
+      const mkLine = (sg, y) => ({ text: norm(sg.text), x: sg.x, y, h: sg.h, xEnd: sg.xEnd, page: i, H: vp.height });
+      let lines = null;
+      if (rows.length >= 4) {
+        const W = vp.width, bin = 2;
+        let best = null;
+        for (let x = W * 0.3; x <= W * 0.7; x += bin) {
+          const cover = rows.filter((r) => r.items.some((it) => it.s.trim() && it.x < x + bin && it.x + (it.w || 0) > x)).length;
+          const both = rows.filter((r) => r.items.some((it) => it.s.trim() && it.x + (it.w || 0) <= x) && r.items.some((it) => it.s.trim() && it.x >= x + bin)).length;
+          if (!best || cover < best.cover || (cover === best.cover && both > best.both)) best = { x: x + bin / 2, cover, both };
+        }
+        if (best && best.cover <= rows.length * 0.15 && best.both >= Math.max(3, rows.length * 0.3)) {
+          const L = [], R = [];
+          rows.forEach((r) => {
+            const li = r.items.filter((it) => it.x + (it.w || 0) / 2 < best.x), ri = r.items.filter((it) => it.x + (it.w || 0) / 2 >= best.x);
+            if (li.some((it) => it.s.trim())) L.push(mkLine(joinItems(li), r.y));
+            if (ri.some((it) => it.s.trim())) R.push(mkLine(joinItems(ri), r.y));
+          });
+          const share = (ls, rx) => { const t = ls.map((l) => l.text).join(' '); const letters = (t.match(/[A-Za-zА-Яа-яЁё]/g) || []).length; return letters ? (t.match(rx) || []).length / letters : 0; };
+          if (share(L, /[А-Яа-яЁё]/g) > 0.6 && share(R, /[A-Za-z]/g) > 0.6) { lines = L; pdfNotes.bilingual = (pdfNotes.bilingual || 0) + 1; }
+        }
+      }
+      if (!lines) {
+        lines = rows.map((r) => {
+          const l = mkLine(r.segs[0], r.y);
+          r.segs.slice(1).forEach((sg) => { l.text += ' ' + norm(sg.text); l.xEnd = sg.xEnd; l.h = Math.max(l.h, sg.h); });
+          return l;
+        });
+      }
       pages.push(lines.filter((l) => l.text));
     }
     const all = pages.flat();
@@ -999,6 +1173,8 @@
     const LETTER = /^([а-яa-z])\)\s+(\S.*)$/i;
     const BULLET = /^[-–—−•●▪◦\uF0B7\uF02D\uF0A7\uF076\uF0D8\uF0FC]\s*(\S.*)$/;
     const APP = /^(Приложение\s+[\dА-ЯЁA-Z]+)\.?\s*(.*)$/i;
+    // «Рисунок 39 – Пример…», «Таблица 5 – Перечень…»: подпись — отдельный абзац, следующая строка с заглавной — новый абзац
+    const CAPTION = /^(?:Рисунок|Рис\.|Таблица)\s+[А-ЯЁA-Z]?\.?\d+(?:\.\d+)*\s*[–—-]/;
     let prev = null;
     const shortHead = (b) => b && ((b.labelKind === 'num' && depthOf(b.label) <= 2) || b.heading) && b.text.length < 110 && !/[.;:,]$/.test(b.text);
     const pagesWithRegions = [...new Set(regionsAll.map((r) => r.page))];
@@ -1016,12 +1192,13 @@
       const gap = prev && prev.page === l.page ? prev.y - l.y : 0;
       const fontJump = prev && Math.abs(l.h - prev.h) > Math.max(1.2, prev.h * 0.12);
       const bigGap = (prev && prev.page === l.page && gap > Math.max(l.h, prev.h) * 1.9) || fontJump || (shortHead(cur) && /^[«"(]?[А-ЯЁA-Z]/.test(l.text));
-      if ((m = l.text.match(APP))) { cur = { type: 'p', text: norm(m[2] || m[1]), label: m[1], labelKind: 'other', heading: 1 }; blocks.push(cur); }
+      if (CAPTION.test(l.text)) { cur = { type: 'p', text: l.text, caption: true }; blocks.push(cur); }
+      else if ((m = l.text.match(APP))) { cur = { type: 'p', text: norm(m[2] || m[1]), label: m[1], labelKind: 'other', heading: 1 }; blocks.push(cur); }
       else if ((m = l.text.match(LABEL)) && plausibleLabel(m[1]) && !(prev && prev.page === l.page && !bigGap && cur && !/[.;:!?]$/.test(cur.text) && depthOf(m[1]) === 1 && +m[1] > 31)) {
         cur = { type: 'p', text: m[2], label: m[1], labelKind: 'num' }; blocks.push(cur);
       } else if ((m = l.text.match(LETTER))) { cur = { type: 'p', text: m[2], label: m[1] + ')', labelKind: 'letter' }; blocks.push(cur); }
       else if ((m = l.text.match(BULLET))) { cur = { type: 'p', text: m[1], bullet: true }; blocks.push(cur); }
-      else if (!cur || bigGap || (/[.!?:;]$/.test(cur.text) && /^[А-ЯЁA-Z«"]/.test(l.text) && l.x <= (prev ? prev.x + 2 : l.x))) {
+      else if (!cur || bigGap || (cur.caption && /^[А-ЯЁA-Z«"]/.test(l.text)) || (/[.!?:;]$/.test(cur.text) && /^[А-ЯЁA-Z«"]/.test(l.text) && l.x <= (prev ? prev.x + 2 : l.x))) {
         cur = { type: 'p', text: l.text }; blocks.push(cur);
       } else {
         cur.text = cur.text.endsWith('-') && /^[а-яё]/.test(l.text) ? cur.text.slice(0, -1) + l.text : cur.text + ' ' + l.text;
@@ -1031,7 +1208,7 @@
     });
     blocks.forEach((b) => { if (b.type === 'p') b.text = norm(b.text); });
     const hs = lines.filter((l) => !l.region).map((l) => l.h).filter(Boolean).sort((a, b) => a - b);
-    const meta = { bodySize: hs.length ? hs[Math.floor(hs.length / 2)] : 0, figures: regionsAll.length, schemeOnly };
+    const meta = { bodySize: hs.length ? hs[Math.floor(hs.length / 2)] : 0, figures: regionsAll.length, schemeOnly, bilingualPages: pdfNotes.bilingual || 0 };
     try { const info = await pdf.getMetadata(); const t = info && info.info && info.info.Title; if (t && norm(t).length > 3) meta.coreTitle = norm(t); } catch (e) { /* без метаданных */ }
     return { blocks, meta };
   }
@@ -1221,6 +1398,7 @@
       const res = buildIsm(blocks, meta, { ...o, kind: 'pdf' });
       res.report.figures = meta.figures || 0;
       res.report.warnings.unshift(meta.figures ? `PDF: перенесено схем и рисунков — ${meta.figures}; таблицы восстанавливаются только на схемах (дорожки), проверьте границы пунктов.` : 'PDF: таблицы не восстанавливаются; проверьте границы пунктов.');
+      if (meta.bilingualPages) res.report.warnings.push(`PDF: текст в две колонки на русском и английском (страниц — ${meta.bilingualPages}); требования выделены из русской колонки, английская не переносится.`);
       return { kind: 'pdf', ...res };
     }
     if (ext === 'xlsx' || ext === 'xlsm') {
